@@ -475,10 +475,12 @@ export const register: Register = (on, options) => {
     const now = await $.clock.now()
     const projects = await box.projects(`${claudeDir}/projects`, myPath, scope)
     if (projects.length === 0) return { result: 'No other projects found yet.' }
-    const lines = await Promise.all(projects.map(async p =>
-      p.isSetUp === false
-        ? `- ${p.name} (not set up: it has not run project-link, so it cannot take work yet)`
-        : `- ${p.name}${p.slug === slug(p.name) ? '' : ` [slug ${p.slug}]`}${box?.isActive(p, now) ? ` (open now; ${describeChat(await box.chatOf(p), now)})` : ''}`))
+    // Folders that cannot take work are only counted: a list of 60 names would stay in the chat.
+    const ready = projects.filter(p => p.isSetUp !== false)
+    const lines = await Promise.all(ready.map(async p =>
+      `- ${p.name}${p.slug === slug(p.name) ? '' : ` [slug ${p.slug}]`}${box?.isActive(p, now) ? ` (open now; ${describeChat(await box.chatOf(p), now)})` : ''}`))
+    const others = projects.length - ready.length
+    if (others > 0) lines.push(`(${others} more folders are not set up: they have not run project-link, so they cannot take work yet)`)
     return { result: `Projects you can send work to:\n${lines.join('\n')}` }
   }).catch(() => FAILED)
 
