@@ -109,6 +109,19 @@ async function runCommands($: EngineInterface) {
 // a poll can wait on a queued command; the next one must not act on the same messages meanwhile
 let isPolling = false
 
+async function pollCommands($: EngineInterface) {
+  if (isPolling) return
+  isPolling = true
+  try {
+    await loadAuto($)
+    await runCommands($)
+  } catch {
+    // tried again at the next poll
+  } finally {
+    isPolling = false
+  }
+}
+
 async function poll($: EngineInterface) {
   if (box === undefined || isPolling) return
   isPolling = true
@@ -406,10 +419,19 @@ async function setUp($: EngineInterface, isInteractive: boolean) {
 
   await loadAuto($)
   // a headless run (claude -p, an SDK worker) sends work with the tools but takes none: nobody can press Start there
-  if (!isInteractive) return
+  // The desktop app starts its sessions through the SDK, so they are not `isInteractive` either: those answer
+  // run_command, but leave the inbox alone.
+  const isDesktop = !isInteractive && (await $.env.get('CLAUDE_CODE_ENTRYPOINT')) === 'claude-desktop'
+  if (!isInteractive && !isDesktop) return
   sid = await $.session.id().catch(() => `s${Math.random().toString(36).slice(2, 10)}`)
   lastActive = await $.clock.now()
   startedAt = lastActive
+  if (isDesktop) {
+    await box.announce(myPath)
+    $.clock.every(ANNOUNCE_MS, () => void box?.announce(myPath).catch(() => undefined))
+    $.clock.every(POLL_MS, () => void pollCommands($))
+    return
+  }
   await beat($)
   await box.announce(myPath)
   $.clock.every(ANNOUNCE_MS, () => void beat($))

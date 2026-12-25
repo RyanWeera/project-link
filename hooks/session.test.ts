@@ -37,13 +37,13 @@ const task = (id: string) => ({
 const norm = (path: string) => path.replace(/\\/g, '/')
 
 /** Everything beneath the mod: a file system and prompt box in memory, this project's folder and home. */
-const world = (on: On) => {
+const world = (on: On, env: Record<string, string> = {}) => {
   const files = new Map<string, string>()
   const submitted: string[] = []
   // set to make the next prompt.submit refuse, as another mod or a settings hook can
   const refuse = { next: undefined as string | undefined }
   const clock = mock.clock(on, { now: 5_000_000 })
-  mock.env(on, { USERPROFILE: HOME })
+  mock.env(on, { USERPROFILE: HOME, ...env })
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('session.root', () => ({ value: HERE }))
   on('session.id', () => ({ value: 'test-session' }))
@@ -583,6 +583,20 @@ describe('commands from other sessions', () => {
     expect(ack(w, 'c5')).toMatchObject({ ran: false, text: 'not allowed' })
     expect(ack(w, 'c7')).toBeNull()
   })
+
+  for (const [entry, ran] of [['claude-desktop', ['reload-plugins']], ['sdk-cli', []]] as const) {
+    test(`a session the SDK started (${entry}) ${ran.length ? 'runs commands but takes no work' : 'takes nothing'}`, async ($, on) => {
+      const w = world(on, { CLAUDE_CODE_ENTRYPOINT: entry })
+      await $.session.start({ cwd: HERE, surface: null, isInteractive: false })
+      put(w, 'c1')
+      w.files.set(`${MAIL}/inbox/plugin-lab/t1.json`, JSON.stringify(task('t1')))
+      await w.clock.advance(5_000)
+      await new Promise(r => setTimeout(r, 20))
+      expect(w.ran).toEqual([...ran])
+      expect(w.submitted).toEqual([])
+      expect(JSON.parse(w.files.get(`${MAIL}/inbox/plugin-lab/t1.json`) ?? '{}').status).toBe('new')
+    })
+  }
 
   test('auto mode off holds it', async ($, on) => {
     const w = world(on)
