@@ -587,7 +587,9 @@ describe('commands from other sessions', () => {
   for (const [entry, ran] of [['claude-desktop', ['reload-plugins']], ['sdk-cli', []]] as const) {
     test(`a session the SDK started (${entry}) ${ran.length ? 'runs commands but takes no work' : 'takes nothing'}`, async ($, on) => {
       const w = world(on, { CLAUDE_CODE_ENTRYPOINT: entry })
+      on('turn.start', (_$, e) => ({ turnId: e.turnId ?? 'a' }) as never)
       await $.session.start({ cwd: HERE, surface: null, isInteractive: false })
+      await $.turn.start({ turnId: 'a' } as never)
       put(w, 'c1')
       w.files.set(`${MAIL}/inbox/plugin-lab/t1.json`, JSON.stringify(task('t1')))
       await w.clock.advance(5_000)
@@ -595,6 +597,8 @@ describe('commands from other sessions', () => {
       expect(w.ran).toEqual([...ran])
       expect(w.submitted).toEqual([])
       expect(JSON.parse(w.files.get(`${MAIL}/inbox/plugin-lab/t1.json`) ?? '{}').status).toBe('new')
+      // no heartbeat, so it cannot win the leader election over a session that takes work
+      expect([...w.files.keys()].filter(k => k.startsWith(`${MAIL}/sessions/`))).toEqual([])
     })
   }
 

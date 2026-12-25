@@ -24,6 +24,8 @@ let claudeDir = ''
 let myPath = ''
 // this session's id and when it last did anything: the most recently active session of a project takes its messages
 let sid = ''
+// only a session that polls the inbox sends a heartbeat: any other could win the election and leave work waiting
+let takesWork = false
 let lastActive = 0
 // last model request of this session (turn or keepwarm ping); 0 = unknown, as after a resume
 let lastRequest = 0
@@ -432,6 +434,7 @@ async function setUp($: EngineInterface, isInteractive: boolean) {
     $.clock.every(POLL_MS, () => void pollCommands($))
     return
   }
+  takesWork = true
   await beat($)
   await box.announce(myPath)
   $.clock.every(ANNOUNCE_MS, () => void beat($))
@@ -606,7 +609,7 @@ export const register: Register = (on, options) => {
     turnId = e.turnId
     lastActive = await $.clock.now()
     lastRequest = lastActive
-    void beat($)
+    if (takesWork) void beat($)
     return next(e)
   })
 
